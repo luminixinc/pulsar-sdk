@@ -87,7 +87,7 @@ Use these methods to obtain information about displaying an individual SObject.
 - `executeQuickAction(actionName, objectName, recordId)` – Run a quick action.
 
 ### Utilities
-- `mail(toAddress, subject, body)` – Send an email.
+- `mail(to, cc, attach, subject, body, isHtml)` – Open a pre-filled draft in the native email composer.
 
 ### Settings
 - `getSetting(settingKey)` – Retrieve a stored setting value.
@@ -3323,38 +3323,74 @@ A `Promise<object>` that resolves to an object with the following fields:
 
 ## Method: `mail()`
 
-### `async mail(to: string, subject: string, body: string, cc?: string, bcc?: string): Promise<object>`
-Opens the native email client with the specified recipient, subject, and body. Optionally includes CC and BCC recipients. This method triggers Pulsar's `mail` bridge call, allowing pre-filled email composition from the Pulsar app.
+### `async mail(to?: string[], cc?: string[], attach?: string[], subject?: string, body?: string, isHtml?: boolean | string): Promise<void>`
+Opens the device's native email composer with a pre-filled draft. The user reviews, edits and sends the email themselves; Pulsar does not send it. This method triggers Pulsar's `mail` bridge call.
+
+Arguments are **positional**, and all of them are optional.
 
 ### Parameters
-| Parameter | Type     | Required | Description                                |
-| --------- | -------- | -------- | ------------------------------------------ |
-| `to`      | `string` | ✅       | Primary email address to send to           |
-| `subject` | `string` | ✅       | Subject line of the email                  |
-| `body`    | `string` | ✅       | Body text of the email (plain text only)   |
-| `cc`      | `string` | ❌       | Optional CC recipient(s), comma-separated  |
-| `bcc`     | `string` | ❌       | Optional BCC recipient(s), comma-separated |
+| Parameter | Type                | Required | Description |
+| --------- | ------------------- | -------- | ----------- |
+| `to`      | `string[]`          | ❌       | Array of recipient email addresses |
+| `cc`      | `string[]`          | ❌       | Array of CC email addresses |
+| `attach`  | `string[]`          | ❌       | Array of local file paths to attach (for example from `saveAs()`, `cameraPhoto()` or `filePicker()`) |
+| `subject` | `string`            | ❌       | Subject line of the email |
+| `body`    | `string`            | ❌       | Body of the email: plain text, or HTML when `isHtml` is true |
+| `isHtml`  | `boolean \| string` | ❌       | Whether `body` is HTML. **Requires Pulsar 21.0+** (older versions ignore it). See below |
+
+There is no BCC parameter.
+
+`to`, `cc` and `attach` must be **arrays**, and `subject` and `body` must be non-empty strings. Any other value (for example a bare string address) is silently left out of the request, so the composer can open without it.
+
+#### `isHtml`
+- Accepts `true`/`false`, or the strings `'TRUE'`/`'FALSE'` in any case. The SDK sends `'TRUE'` or `'FALSE'`.
+- `undefined` or `null` leaves it out of the request, and each platform keeps its own default: **iOS treats the body as HTML; Windows and Android treat it as plain text.** Pass `isHtml` explicitly for the same behavior on every platform.
+- Any other value (such as `1`, `'yes'` or `''`) makes `mail()` reject with an `Error`, and nothing is sent.
+- How HTML renders depends on the device's mail client. Keep markup simple: inline styles, no scripts, no external images.
+- Escape any record data you put into an HTML body (see the example).
 
 ### Returns
-A `Promise<object>` — resolves to a result object indicating success or error status from the platform.
+A `Promise<void>` that resolves when the email composer opens. Whether the user then sent or discarded the email is not reported.
 
 ### Example
 ``` js
 await pulsar.init();
 
-await pulsar.mail(
-  'jane@example.com',
-  'Site Visit Update',
-  'Hi Jane,\n\nThe site visit is complete. See notes below...',
-  'manager@example.com',
-  'audit@example.com'
-);
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+try {
+  // Plain text
+  await pulsar.mail(
+    ['jane@example.com'],
+    ['manager@example.com'],
+    [],
+    'Site Visit Update',
+    'Hi Jane,\n\nThe site visit is complete. See notes below...',
+    false
+  );
+
+  // HTML, with record data escaped
+  await pulsar.mail(
+    ['jane@example.com'],
+    [],
+    ['/path/to/report.pdf'],
+    `Site Visit: ${workOrder.Subject}`,
+    `<p>Hi Jane,</p><p>The visit for <b>${escapeHtml(workOrder.Subject)}</b> is complete.</p>`,
+    true
+  );
+} catch (err) {
+  console.error('Could not open the email composer:', err);
+}
 ```
 
 ### Notes
 - Opens the platform's default email composer with the fields pre-filled.
 - Actual sending of the message is handled outside Pulsar — this only opens the mail client.
-- Subject and body should be kept plain-text. Rich formatting is not supported.
 - Use this method to initiate user email actions from workflows, alerts, or field-level triggers.
 
 ---

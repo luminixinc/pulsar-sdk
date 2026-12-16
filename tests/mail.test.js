@@ -66,4 +66,54 @@ describe('Pulsar.mail', () => {
       }
     });
   });
+
+  describe('isHtml', () => {
+    it.each([
+      [true, 'TRUE'],
+      [false, 'FALSE'],
+      ['TRUE', 'TRUE'],
+      ['FALSE', 'FALSE'],
+      ['true', 'TRUE'],
+      ['True', 'TRUE'],
+      ['false', 'FALSE'],
+      ['fAlSe', 'FALSE'],
+    ])('normalizes %p to %p', async (input, expected) => {
+      await pulsar.mail(['to@example.com'], null, null, 'Subject', '<p>Hi</p>', input);
+      expect(pulsar._send).toHaveBeenCalledWith({
+        type: 'mail',
+        data: {
+          to: ['to@example.com'],
+          subject: 'Subject',
+          body: '<p>Hi</p>',
+          isHtml: expected
+        }
+      });
+    });
+
+    it.each([undefined, null])('omits the isHtml key when it is %p', async (input) => {
+      await pulsar.mail(['to@example.com'], null, null, null, 'Body', input);
+      expect(pulsar._send).toHaveBeenCalledWith({
+        type: 'mail',
+        data: {
+          to: ['to@example.com'],
+          body: 'Body'
+        }
+      });
+    });
+
+    it('sends isHtml on its own when every other argument is empty', async () => {
+      await pulsar.mail(undefined, undefined, undefined, undefined, undefined, false);
+      expect(pulsar._send).toHaveBeenCalledWith({
+        type: 'mail',
+        data: { isHtml: 'FALSE' }
+      });
+    });
+
+    it.each([1, 0, 'yes', '', ' true', {}, []])('rejects %p without sending', async (input) => {
+      await expect(
+        pulsar.mail(['to@example.com'], null, null, null, 'Body', input)
+      ).rejects.toThrow('isHtml');
+      expect(pulsar._send).not.toHaveBeenCalled();
+    });
+  });
 });
