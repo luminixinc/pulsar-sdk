@@ -2687,10 +2687,25 @@ async syncData(options = {}) {
    * @param {string[]} [attach] - Array of file paths to attach.
    * @param {string} [subject] - Subject of the email.
    * @param {string} [body] - Body text of the email.
+   * @param {boolean|string} [isHtml] - Whether `body` is HTML. Pass `true`/`false`, or the strings
+   *   `'TRUE'`/`'FALSE'` (any case); the SDK sends `'TRUE'` or `'FALSE'`. Requires Pulsar 21.0+
+   *   (older versions ignore it). When omitted (`undefined`/`null`) the key is not sent and each
+   *   platform keeps its own default: iOS treats the body as HTML, Windows and Android as plain
+   *   text. Pass it explicitly for consistent behavior across platforms.
    * @returns {Promise<void>} Resolves when the email composer is successfully launched.
-   * @throws {Error} If the bridge is uninitialized or input is invalid.
+   * @throws {Error} If the bridge is uninitialized, or `isHtml` is not a boolean, `'true'`/`'false'`
+   *   (any case), `undefined` or `null`.
   */
-  async mail(to, cc, attach, subject, body) {
+  async mail(to, cc, attach, subject, body, isHtml) {
+    let isHtmlValue;
+    if (typeof isHtml === 'boolean') {
+      isHtmlValue = isHtml ? 'TRUE' : 'FALSE';
+    } else if (typeof isHtml === 'string' && /^(true|false)$/i.test(isHtml)) {
+      isHtmlValue = isHtml.toUpperCase();
+    } else if (isHtml !== undefined && isHtml !== null) {
+      throw new Error(`mail requires isHtml to be a boolean or 'TRUE'/'FALSE' when provided.`);
+    }
+
     return this._send({
       type: 'mail',
       data: {
@@ -2699,6 +2714,7 @@ async syncData(options = {}) {
         ...(Array.isArray(attach) && attach.length && { attach }),
         ...(typeof subject === 'string' && subject && { subject }),
         ...(typeof body === 'string' && body && { body }),
+        ...(isHtmlValue && { isHtml: isHtmlValue }),
       }
     });
   }
